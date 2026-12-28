@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SUVAT solver with velocity–time graph</title>
+<style>
+:root{color-scheme:light dark;--bg:#f3f7f6;--ink:#10262b;--line:#c6d9d6;--hi:#0b6e78;--fill:#0b6e7830}
+@media(prefers-color-scheme:dark){:root{--bg:#0f2327;--ink:#e4f1ee;--line:#2b4a4f;--hi:#62d0d6;--fill:#62d0d633}}
+body{margin:0 auto;max-width:36rem;padding:1.5rem;background:var(--bg);color:var(--ink);font:1rem/1.5 Verdana,sans-serif}
+h1{font:700 2rem/1.2 Georgia,serif}
+label{display:grid;grid-template-columns:1fr 8rem;gap:1rem;align-items:center;margin:.5rem 0}
+input,button{font:inherit;padding:.5rem;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);min-width:0}
+button{border-color:var(--hi);cursor:pointer;margin:.5rem .5rem 0 0}
+svg{width:100%;border:1px solid var(--line);margin-top:.5rem}
+.error{color:var(--hi);font-weight:700}
+</style>
+<h1>SUVAT solver</h1>
+<p>Enter any three values and leave two blank. This assumes constant acceleration in a straight line.</p>
+<div id="fields"></div>
+<button id="go">Solve</button><button id="clear">Clear</button>
+<div id="out" aria-live="polite"></div>
+<script>
+const names={s:"Displacement s (m)",u:"Initial velocity u (m/s)",v:"Final velocity v (m/s)",a:"Acceleration a (m/s²)",t:"Time t (s)"};
+for(const k in names) fields.insertAdjacentHTML("beforeend",`<label>${names[k]}<input id="in_${k}" type="number" step="any"></label>`);
+
+function solve(x){
+  const has=k=>x[k]!==undefined;
+  if(Object.keys(x).length!==3) throw "Enter exactly three values.";
+  if(has("t")&&x.t<=0) throw "Time must be greater than zero.";
+  let {s,u,v,a,t}=x, list=[];
+  const root=n=>{ if(n<0) throw "No real answer: the object never gets there."; return [...new Set([Math.sqrt(n),-Math.sqrt(n)])]; };
+  const add=(u,a,t)=>{ if(Number.isFinite(t)&&t>0&&Number.isFinite(u)&&Number.isFinite(a)) list.push({u,a,t,v:u+a*t,s:u*t+a*t*t/2}); };
+  if(has("t")){
+    if(has("u")&&has("a")) add(u,a,t);
+    else if(has("u")&&has("v")) add(u,(v-u)/t,t);
+    else if(has("u")) add(u,2*(s-u*t)/(t*t),t);
+    else if(has("v")&&has("a")) add(v-a*t,a,t);
+    else if(has("v")){ const U=2*s/t-v; add(U,(v-U)/t,t); }
+    else add(s/t-a*t/2,a,t);
+  } else if(has("u")&&has("v")){
+    if(has("a")) add(u,a,(v-u)/a);
+    else { const T=2*s/(u+v); add(u,(v-u)/T,T); }
+  } else if(has("u")){
+    if(a===0) add(u,0,s/u);
+    else for(const V of root(u*u+2*a*s)) add(u,a,(V-u)/a);
+  } else {
+    if(a===0) add(v,0,s/v);
+    else for(const U of root(v*v-2*a*s)) add(U,a,(v-U)/a);
+  }
+  if(!list.length) throw "These values don’t give one answer with a positive time.";
+  return list;
+}
+
+const f=n=>+n.toPrecision(4);
+function graph({u,v,t}){
+  const top=Math.max(u,v,0), low=Math.min(u,v,0), y=n=>20+(top-n)/((top-low)||1)*160;
+  return `<svg viewBox="0 0 340 200" role="img" aria-label="Velocity against time">
+  <polygon points="30,${y(0)} 30,${y(u)} 320,${y(v)} 320,${y(0)}" fill="var(--fill)"/>
+  <path d="M30 10V190M30 ${y(0)}H330" stroke="var(--ink)" fill="none"/>
+  <path d="M30 ${y(u)}L320 ${y(v)}" stroke="var(--hi)" stroke-width="3"/>
+  <g fill="var(--ink)" font-size="11"><text x="34" y="${y(u)-5}">u = ${f(u)}</text><text x="320" y="${y(v)-5}" text-anchor="end">v = ${f(v)}</text><text x="320" y="${y(0)+13}" text-anchor="end">t = ${f(t)} s</text></g></svg>`;
+}
+
+go.onclick=()=>{
+  const x={};
+  for(const k in names){ const val=document.getElementById("in_"+k).value; if(val!=="") x[k]=Number(val); }
+  try{
+    const list=solve(x);
+    out.innerHTML=list.map((r,i)=>`<h2>${list.length>1?"Solution "+(i+1):"Solution"}</h2>
+    <p>${Object.keys(names).filter(k=>!(k in x)).map(k=>`<b>${names[k]}: ${f(r[k])}</b>`).join("<br>")}</p>
+    <p>Check: v = u + at → ${f(r.v)} = ${f(r.u)} + (${f(r.a)})(${f(r.t)})<br>
+    s = ½(u + v)t → ${f(r.s)} = ½(${f(r.u)} + ${f(r.v)})(${f(r.t)})</p>${graph(r)}
+    <p>Gradient of the line is a. Shaded area (below zero counts as negative) is s.</p>`).join("");
+  }catch(e){ out.innerHTML=`<p class="error">${e}</p>`; }
+};
+clear.onclick=()=>{ document.querySelectorAll("input").forEach(i=>i.value=""); out.innerHTML=""; };
+</script>
+</html>
